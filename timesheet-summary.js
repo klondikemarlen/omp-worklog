@@ -10,7 +10,7 @@ const USAGE_FILENAME = "timesheet-summary-usage.jsonl"
 const OPERATION = "timesheet-summary"
 const WIDGET_OPTIONS = { placement: "aboveEditor" }
 
-export async function requestTimesheetSummary(pi, ctx, plan, { dataDirectory, streamSummary = streamOnce }) {
+export async function requestTimesheetSummary(pi, ctx, plan, { dataDirectory, streamSummary = completeSummaryStream }) {
   const model = ctx.model
   const useWidget = ctx.hasUI && typeof ctx.ui.setWidget === "function"
   let summary = ""
@@ -26,15 +26,25 @@ export async function requestTimesheetSummary(pi, ctx, plan, { dataDirectory, st
       }]
       let response
       let outcome = "failed"
+      let accountingFailed = false
+      const record = (attempt, attemptOutcome) => {
+        if (!recordAttempt({ dataDirectory }, attempt, model, attemptOutcome)) accountingFailed = true
+      }
       try {
-        response = await streamSummary(model, { messages }, { apiKey })
+        response = await streamSummary(model, { messages }, {
+          apiKey,
+          onDiscardedAttempt(attempt, reason) {
+            record(attempt, reason === "empty-completion" ? "empty" : "failed")
+          },
+        })
         if (response.stopReason === "error" || response.stopReason === "aborted") {
           throw new Error("Summary did not complete.")
         }
         summary = response.content.filter(part => part.type === "text").map(part => part.text).join("\n")
         outcome = summary.trim() ? "completed" : "empty"
       } finally {
-        if (!recordAttempt({ dataDirectory }, response, model, outcome)) {
+        record(response, outcome)
+        if (accountingFailed) {
           ctx.ui.notify("Could not record timesheet summary token usage.", "warning")
         }
       }
@@ -57,7 +67,7 @@ export async function requestTimesheetSummary(pi, ctx, plan, { dataDirectory, st
   }, { triggerTurn: false })
 }
 
-async function streamOnce(model, context, options) {
+async function completeSummaryStream(model, context, options) {
   const { stream } = await import("@oh-my-pi/pi-ai")
   // Unlike complete(), stream() does not retry thinking-loop failures at the SDK façade.
   return stream(model, context, options).result()
