@@ -67,7 +67,7 @@
     "node": ">=22.13.0"
   },
   "dependencies": {
-    "@oh-my-pi/pi-ai": "^16.5.2"
+    "@oh-my-pi/pi-ai": "19.7.0"
   },
   "devDependencies": {
     "oxlint": "1.95.0"

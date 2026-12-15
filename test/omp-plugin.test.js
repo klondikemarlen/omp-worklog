@@ -500,10 +500,16 @@ test("when retrying a failed summary, it reports each attempt once without stori
     content: [{ type: "text", text: "Private partial reply" }],
     usage: { input: 123, output: 4, cacheRead: 8, privatePayload: "Private tool payload" },
   }), 0)
-  provider.mock.mockImplementationOnce(async () => ({
-    content: [{ type: "text", text: "Reviewed workflow search." }],
-    usage: { input: 125, output: 10, cacheRead: 0, cacheWrite: 0 },
-  }), 1)
+  provider.mock.mockImplementationOnce(async (_model, _context, { onDiscardedAttempt }) => {
+    onDiscardedAttempt({
+      content: [{ type: "text", text: "Private discarded reply" }],
+      usage: { input: 124, output: 0, cacheRead: 4, cacheWrite: 0 },
+    }, "empty-completion")
+    return {
+      content: [{ type: "text", text: "Reviewed workflow search." }],
+      usage: { input: 125, output: 10, cacheRead: 0, cacheWrite: 0 },
+    }
+  }, 1)
   provider.mock.mockImplementationOnce(async () => ({
     content: [{ type: "text", text: "Reviewed workflow search." }],
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 },
@@ -527,6 +533,7 @@ test("when retrying a failed summary, it reports each attempt once without stori
   assert.equal(session.messages.at(-1).message.content, [
     "Timesheet summary usage (reported tokens, one row per attempt)",
     "timesheet-summary example-provider/example-model (failed): input 123, output 4, cache read 8, cache write unknown",
+    "timesheet-summary example-provider/example-model (empty): input 124, output 0, cache read 4, cache write 0",
     "timesheet-summary example-provider/example-model (completed): input 125, output 10, cache read 0, cache write 0",
     "timesheet-summary example-provider/example-model (completed): input unknown, output unknown, cache read unknown, cache write unknown",
     "timesheet-summary example-provider/example-model (failed): input unknown, output unknown, cache read unknown, cache write unknown",
