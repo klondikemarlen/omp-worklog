@@ -5,16 +5,15 @@ import {
   defaultProjectTimeLogPath,
   formatProjectTimeCommandSummary,
   formatProjectTimeEntryDrafts,
-  formatProjectTimeGeneratedSummary,
   loadProjectTimeTransform,
   parseProjectTimeMappings,
   projectTimeProjectNames,
-  projectTimeSummaryPrompt,
   readProjectTimeState,
   resolveProjectTimeDate,
 } from "./project-time.js"
 import { createWorklogTools, runWorklogAction } from "./worklog-workflow.js"
 import { registerLiveWorklogStatus } from "./live-status.js"
+import { formatTimesheetSummaryUsage, requestTimesheetSummary, TIMESHEET_SUMMARY_WIDGET } from "./timesheet-summary.js"
 
 function normalizeHolidayRegions(regions) {
   return [...new Set(regions.map(region => region.trim().toLowerCase()).filter(Boolean))]
@@ -239,12 +238,14 @@ const WORKLOG_COMMAND = "worklog"
 const OMP_WORKLOG_USAGE = [
   "Usage:",
   `  /${WORKLOG_COMMAND} review [DATE] [--project PROJECT] [--until HH:MM]`,
-  `  /${WORKLOG_COMMAND} timesheet DATE [--project PROJECT]`,
+  `  /${WORKLOG_COMMAND} timesheet DATE [--project PROJECT] [--summary]`,
+  `  /${WORKLOG_COMMAND} usage`,
   `  /${WORKLOG_COMMAND} stats FROM [TO] [--project PROJECT] [--until HH:MM]`,
   `  /${WORKLOG_COMMAND} plan DATE [--project PROJECT] [--until HH:MM]`,
   `  /${WORKLOG_COMMAND} submit BATCH_PATH [--dry-run]`,
   "",
   "Dates: today, yesterday, or YYYY-MM-DD. --until clips only the final day.",
+  "Timesheet totals use no model. --summary sends selected evidence to the active model and may use quota.",
   "Review defaults to today: edit entries inside OMP, then choose Submit to Harvest.",
   "Plans remain available for file-based and programmatic review.",
 ].join("\n")
@@ -264,6 +265,7 @@ const DATE_PATTERN = /^(today|yesterday|\d{4}-\d{2}-\d{2})$/i
 
 const TIMESHEET_FLAGS = {
   "--project": "Exact OMP Project Time project name",
+  "--summary": "Request optional prose from the active model (may use quota)",
   "--help": "Show local Project Time timesheet help",
 }
 
@@ -273,6 +275,7 @@ export function ompWorklogArgumentCompletions(argumentPrefix, projects = []) {
   const choices = [
     { label: "review", value: "review", description: "Review today's worklog inside OMP, then submit" },
     { label: "timesheet", value: "timesheet", description: "Review compact human-active totals" },
+    { label: "usage", value: "usage", description: "Read local timesheet summary token usage" },
     { label: "stats", value: "stats", description: "Compare daily human and AI timings by project" },
     { label: "plan", value: "plan", description: "Prepare a private concurrent-work review batch" },
     { label: "submit", value: "submit", description: "Approve and file a reviewed batch, or preflight it" },
@@ -335,7 +338,7 @@ function completionForFlag(input, flags) {
   const words = trimmed.split(/\s+/)
   const current = input.endsWith(" ") ? "" : words.at(-1)
   const previous = input.endsWith(" ") ? words.at(-1) : words.at(-2)
-  if (!current && previous?.startsWith("--")) return null
+  if (!current && previous?.startsWith("--") && !(flags === TIMESHEET_FLAGS && previous === "--summary")) return null
   if (current && !current.startsWith("--")) return null
 
   const base = current ? trimmed.slice(0, -current.length).trimEnd() : trimmed
@@ -439,6 +442,7 @@ export function parseCommandArguments(input) {
 
 function isWorklogForm(words, allowIncomplete = false) {
   const command = words[0]
+  if (command === "usage") return words.length === 1
   if (!["review", "timesheet", "stats", "plan", "submit"].includes(command)) return false
   if ((allowIncomplete || command === "review") && words.length === 1) return true
   if (command === "submit") {
@@ -452,14 +456,17 @@ function isWorklogForm(words, allowIncomplete = false) {
   if (optionIndex === -1) return true
 
   const seen = new Set()
-  for (let index = optionIndex; index < words.length; index += 2) {
+  for (let index = optionIndex; index < words.length; index += 1) {
     const flag = words[index]
-    const value = words[index + 1]
-    if (seen.has(flag) || !value || value.startsWith("--")) return false
-    if (flag !== "--project" && !(flag === "--until" && command !== "timesheet")) return false
-    if (flag === "--until" && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return false
+    if (seen.has(flag)) return false
 
     seen.add(flag)
+    if (flag === "--summary" && command === "timesheet") continue
+    if (flag !== "--project" && !(flag === "--until" && command !== "timesheet")) return false
+
+    const value = words[++index]
+    if (!value || value.startsWith("--")) return false
+    if (flag === "--until" && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return false
   }
   return true
 }
@@ -474,52 +481,6 @@ export function parseOmpWorklogArguments(args) {
   const form = help ? words.slice(0, -1) : words
   if (!isWorklogForm(form, help)) return null
   return help ? { help: true } : { argv: words }
-}
-
-async function completeProjectTimeSummary(ctx, plan) {
-  const { complete } = await import("@oh-my-pi/pi-ai")
-  const apiKey = await ctx.modelRegistry.getApiKey(ctx.model)
-  const response = await complete(
-    ctx.model,
-    {
-      messages: [{
-        role: "user",
-        content: [{ type: "text", text: projectTimeSummaryPrompt(plan) }],
-        timestamp: Date.now(),
-      }],
-    },
-    { apiKey },
-  )
-  return response.content.filter(content => content.type === "text").map(content => content.text).join("\n")
-}
-
-async function requestProjectTimeSummary(pi, ctx, plan, completeSummary) {
-  const widgetKey = "omp-worklog-timesheet-summary"
-  const replaceInWidget = ctx.hasUI && typeof ctx.ui.setWidget === "function"
-  let summary = ""
-  if (ctx.model) {
-    if (replaceInWidget) {
-      ctx.ui.setWidget(widgetKey, ["Generating work summary…"], { placement: "aboveEditor" })
-    }
-    try {
-      summary = await completeSummary(ctx, plan)
-    } catch {
-      ctx.ui.notify("Could not generate Project Time summary; showing totals only.", "warning")
-    }
-  }
-
-  const content = formatProjectTimeGeneratedSummary(summary, plan)
-  if (replaceInWidget) {
-    ctx.ui.setWidget(widgetKey, content.split("\n"), { placement: "aboveEditor" })
-    return
-  }
-
-  pi.sendMessage({
-    customType: widgetKey,
-    content,
-    display: true,
-    attribution: "assistant",
-  }, { triggerTurn: false })
 }
 
 async function loadOmpPluginSettings(cwd) {
@@ -548,7 +509,6 @@ export default async function ompWorklogExtension(pi, options = {}) {
   const loadTransform = options.loadProjectTimeTransform ?? loadProjectTimeTransform
   const loadProjects = options.loadProjectTimeProjectNames ?? createProjectTimeProjectNamesLoader()
   const loadReportProjects = options.loadProjectTimeProjectNames ?? createProjectTimeProjectNamesLoader({ includeAgentTurns: true })
-  const completeSummary = options.completeProjectTimeSummary ?? completeProjectTimeSummary
   const workflowOptions = {
     command,
     projectTimeMappings,
@@ -558,7 +518,7 @@ export default async function ompWorklogExtension(pi, options = {}) {
     run: options.runWorklogCommand ?? runCommand,
   }
   pi.registerCommand(WORKLOG_COMMAND, {
-    description: "Review today's worklog and submit it, or inspect human/AI evidence and private plans",
+    description: "Review worklogs, inspect local timesheets and summary usage, or submit reviewed batches",
     getArgumentCompletions: input => {
       const loader = /^(review|stats|plan)(?:\s|$)/i.test(input.trimStart()) ? loadReportProjects : loadProjects
       return ompWorklogArgumentCompletions(input, loader(projectTimeLogPath))
@@ -571,6 +531,16 @@ export default async function ompWorklogExtension(pi, options = {}) {
       }
 
       try {
+        if (parsed.argv[0] === "usage") {
+          pi.sendMessage({
+            customType: "omp-worklog-usage",
+            content: formatTimesheetSummaryUsage(workflowOptions),
+            display: true,
+            attribution: "assistant",
+          }, { triggerTurn: false })
+          return
+        }
+
         if (parsed.argv[0] !== "timesheet") {
           const outcome = await runWorklogAction(parsed.argv, ctx, workflowOptions)
           pi.sendMessage({
@@ -583,7 +553,8 @@ export default async function ompWorklogExtension(pi, options = {}) {
         }
 
         const spentDate = resolveProjectTimeDate(parsed.argv[1])
-        const project = parsed.argv[2] === "--project" ? parsed.argv[3] : undefined
+        const projectFlag = parsed.argv.indexOf("--project", 2)
+        const project = projectFlag === -1 ? undefined : parsed.argv[projectFlag + 1]
         const mappings = parseProjectTimeMappings(projectTimeMappings)
         const plan = await loadTransform({
           from: spentDate,
@@ -600,7 +571,14 @@ export default async function ompWorklogExtension(pi, options = {}) {
           display: true,
           attribution: "assistant",
         }, { triggerTurn: false })
-        await requestProjectTimeSummary(pi, ctx, plan, completeSummary)
+        if (parsed.argv.includes("--summary") && plan.entries.length > 0) {
+          await requestTimesheetSummary(pi, ctx, plan, {
+            dataDirectory: workflowOptions.dataDirectory,
+            streamSummary: options.streamProjectTimeSummary,
+          })
+        } else if (ctx.hasUI) {
+          ctx.ui.setWidget?.(TIMESHEET_SUMMARY_WIDGET, undefined)
+        }
       } catch (error) {
         ctx.ui.notify(`Could not complete Worklog command: ${error.message}`, "error")
       }
@@ -620,4 +598,13 @@ export default async function ompWorklogExtension(pi, options = {}) {
     projectTimeLogPath,
   }))
   for (const tool of createWorklogTools(pi.zod.z, workflowOptions)) pi.registerTool(tool)
+  pi.registerTool({
+    name: "omp_worklog_report_summary_usage",
+    label: "Report Timesheet Summary Usage",
+    description: "Read locally recorded Worklog timesheet summary attempts and token counts. Never calls a model.",
+    parameters: pi.zod.z.object({}),
+    async execute() {
+      return { content: [{ type: "text", text: formatTimesheetSummaryUsage(workflowOptions) }] }
+    },
+  })
 }

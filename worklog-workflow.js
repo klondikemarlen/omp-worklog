@@ -7,7 +7,7 @@ import { reviewDailyWorklog } from "./daily-review.js"
 import { parseProjectTimeMappings, readProjectTimeState, resolveProjectTimeDate } from "./project-time.js"
 import { createProjectTimeReviewBatch, formatProjectTimeDailyReport, projectTimeDailyReport } from "./project-time-report.js"
 
-function worklogDirectory(options) {
+export function worklogDirectory(options) {
   return options.dataDirectory || path.join(homedir(), ".omp", "worklog")
 }
 
