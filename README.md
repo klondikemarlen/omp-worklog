@@ -64,30 +64,21 @@ The time line is enabled by default. To hide it, run `omp plugin config set omp-
 
 ### Project Time timesheets
 
-`/worklog timesheet DATE` reads local `human_active` Project Time evidence and produces one review-only draft for every local project active on that day. It does not call Harvest or require Harvest credentials.
-
-Use `--project PROJECT` only to restrict the draft to one exact local Project Time project:
+`/worklog timesheet DATE` reads local `human_active` Project Time evidence and shows deterministic, review-only totals. It never calls a model or Harvest. Use `--project PROJECT` to filter by exact local project name:
 
 ```text
 /worklog timesheet yesterday
 /worklog timesheet yesterday --project wrap
+/worklog timesheet yesterday --project wrap --summary
 ```
 
-A configured `projectTimeMappings` destination becomes the draft's Harvest `Project` and `Task`. Evidence with no mapping, an ambiguous work item, or an unassigned work item remains visible under its exact local project with `Harvest: Review destination`; choose the Harvest project and task before submitting. The command first renders date, local project, duration, and Harvest destination on separate lines in a single column, bounded to 22 physical lines. In interactive OMP sessions, a keyed `Generating work summary…` widget appears while the active model works and is replaced in place by the final summary or unavailable fallback. Summary evidence is ranked by cumulative workstream duration so structured repository and GitHub issue/PR context outweighs fragmented individual prompts. The final generated section contains one to three broad outcome bullets and a suggested Harvest note, remains bounded before display, and keeps the combined result within 30 logical lines. GitHub issue/PR numbers and Jira ticket IDs are extracted as facts, not inferred by the model. `harvest_preview_project_time_drafts` retains source IDs, source kinds, repository identities, intervals, work-item attribution, and narratives for detailed review. Nothing is submitted automatically.
+Each total shows the date, local project, duration, and configured Harvest destination or `Review destination`. The compact view displays at most 22 lines; use `omp_worklog_preview_project_time_drafts` to inspect omitted totals and underlying evidence.
 
-#### Interactive Timesheet Specification
+Add `--summary` only when you want draft prose. It sends selected evidence, including relevant activity narratives, to the active OMP model and may spend its quota. Worklog does not choose a fallback model or retry a failed summary. If the summary is unavailable, the totals still appear unchanged. Generated bullets and the suggested Harvest note are marked for review; they do not change totals or submit anything.
 
-User stories:
+Run `/worklog usage` or use `omp_worklog_report_summary_usage` to see Worklog's recorded summary attempts by provider and model, with input, output, cache-read, and cache-write tokens. Each explicitly requested retry is separate, including failed attempts with reported usage. Missing counts are shown as unknown, not zero. The report is local and does not call a model. It records only route identifiers, outcomes, and token counts, not prompts, replies, evidence paths, or credentials. For shell inspection, the private JSON Lines journal is `~/.omp/worklog/timesheet-summary-usage.jsonl` (`null` means unknown). This reports usage surfaced by the completion provider, not a billing receipt or a trace of internal transport retries.
 
-- As a worker preparing a Harvest entry, I see one vertical column containing the date, exact local project, total duration, Harvest project/task or review warning, a short work summary, and a suggested note.
-- As a worker waiting for the summary, I see one generation widget replaced in place by the final output.
-- As a worker using `--project`, I see only that exact local project; unrelated projects and excluded records stay hidden.
-- As a reviewer, I see broad duration-weighted work outcomes, generated prose marked for review, and only ticket identifiers grounded in selected evidence.
-- As an auditor, I use the explicit preview tools when I need source IDs, intervals, repository metadata, raw narratives, or attribution details.
-
-The observable contract is a deterministic block of at most 22 physical lines followed by a generated section of at most six lines, keeping the complete result within 30 logical lines. Every total stacks date, exact local project, aggregate duration, and configured Harvest project/task or `Review destination` on separate lines. The generated section uses the `AI-generated work summary (review before use)` heading, one to three concise outcome bullets derived from at most eight duration-ranked evidence records, and a clearly review-marked suggested Harvest note. Generated lines are capped at 100 characters with an ellipsis so one verbose model line cannot consume the screen. In interactive mode, one keyed OMP widget is updated from the generation state to final content; print and RPC modes retain a normal transcript message. The command remains review-only and never writes Harvest.
-
-Type `/worklog ` to discover review, timesheet, stats, plan, and submit. Date aliases are completed contextually. After `--project`, timesheet completion lists human-active projects; review, stats, and plan also include agent-only projects. Completion preserves exact local project names.
+Type `/worklog ` to discover commands. Date aliases complete contextually. After `--project`, timesheet completion lists human-active projects; review, stats, and plan also include agent-only projects.
 
 ### Daily Human and AI Reports and Reviewed Batches
 

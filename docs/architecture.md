@@ -14,7 +14,7 @@ flowchart LR
   Submit --> Harvest[Harvest duration entries]
 ```
 
-JavaScript owns evidence loading, source-separated local-day reports, within-project interval union, and review-marked same-session response gaps. Different projects remain independently countable; no global wall-clock cap is imposed. The existing compact timesheet remains a human-active-only preview. The advisory generated summary never changes evidence or approves a factual note.
+JavaScript owns evidence loading, source-separated local-day reports, within-project interval union, and review-marked same-session response gaps. Different projects remain independently countable; no global wall-clock cap is imposed. The compact timesheet is a deterministic, human-active-only preview. Explicitly requested generated prose is advisory and never changes evidence or approves a factual note. Its local usage journal retains only provider/model identifiers, attempt outcomes, and reported token counts.
 
 Private review batches persist candidate and reviewer-adjusted durations outside Git. The Ruby adapter owns account/user-scoped preflight, assignment resolution, stopped-duration creates, stable external references, and private submission receipts. One explicit approval authorizes a snapshot; there is no unattended scheduler or automatic modification/deletion of existing provider entries.
 
@@ -23,7 +23,8 @@ Private review batches persist candidate and reviewer-adjusted durations outside
 | Component | Responsibility | Detail authority |
 | --- | --- | --- |
 | `project-time.js` | Evidence loading, filtering, grouping, mapping projection, drafts, and timesheet formatting | Source comments and `test/project-time.test.js` |
-| `index.js` | OMP command, completion, tool registration, interactive summary lifecycle, and CLI invocation | Source comments and `test/omp-plugin.test.js` |
+| `index.js` | OMP command, completion, tool registration, and CLI invocation | Source comments and `test/omp-plugin.test.js` |
+| `timesheet-summary.js` | Optional model summary, review-only presentation, and private usage journal | Source comments and `test/omp-plugin.test.js` |
 | `live-status.js` | Current-thread/project live snapshot validation, readable separate developer/agent counters, and presentation handoff | `test/live-status.test.js` |
 | `project-time-report.js` | Source-separated daily analytics, same-session gap inference, independent project candidates, and review-batch records | `test/project-time-report.test.js` |
 | `worklog-workflow.js` | Private batch preparation, OMP review/approval orchestration, and structured CLI submission | `test/worklog-workflow.test.js` |
