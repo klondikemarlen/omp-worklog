@@ -227,7 +227,11 @@ Version `0.14.3` renames the OMP slash command from `/omp-worklog` to `/worklog`
 
 ## Lint changed files
 
-Install development dependencies with `npm ci` and `bundle install`. Pass the files you changed to the matching non-fixing checker:
+Run `npm ci --include=dev` and `bundle install` in the checkout that will run lint. An issue worktree's dependencies are not available to the primary checkout or a recovered Verifier checkout. Finish required lint before retiring the worktree; if lint runs elsewhere later, install the locked dependencies there first.
+
+If `verifier:project-lint` reports that Oxlint is unavailable, rerun `npm ci --include=dev` in that checkout, then retry the same check with the original change scope. Verifier discovers and runs installed tools; it does not install them.
+
+To run lint directly, pass the changed files to the matching non-fixing checker:
 
 ```sh
 npm exec -- oxlint test/live-status.test.js
