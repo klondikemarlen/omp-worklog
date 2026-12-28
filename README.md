@@ -126,7 +126,7 @@ OMP Worklog reads Project Time's persisted `omp-project-time/evidence` v1 entrie
 
 `omp_worklog_preview_project_time_drafts` produces deterministic, copyable Date/Project/Task/Duration blocks from all local `human_active` evidence in an inclusive date range. Mapped evidence uses its configured Harvest destination; unmapped, ambiguous, and unassigned evidence remains an explicit local-project draft. It preserves source entry IDs, intervals, source kind, repository identity, narratives, work items, and task-attribution provenance. Generated narratives are review evidence, never task identity or a factual Harvest note. The tool reads the local log only; it never calls or mutates Harvest.
 
-Drafts preserve every positive interval using raw milliseconds, even when rounded decimal `hours` are zero. Exact displayed duration is review evidence, not a Harvest rounding or billable-time policy. Both range endpoints must be real calendar dates.
+Drafts count overlapping evidence once per local project and date. Different projects retain independent durations even if mapped to the same destination. When mapped evidence overlaps evidence that still needs a destination, those minutes stay in review. Raw intervals remain available separately; displayed draft durations retain exact milliseconds even when rounded decimal `hours` are zero. Both range endpoints must be real calendar dates.
 
 For independent comparison with manually recorded Ice Fog Time entries, follow the [private calibration workflow](/docs/calibration.md). Reference capture is read-only in Ice Fog Time and separate from Harvest submission. Do not tune from incomplete baselines or commit personal evidence.
 
@@ -159,6 +159,10 @@ The shell command reads the default Project Time ledger, or `--evidence PATH` at
 Version `0.14.0` is a clean identity cutover. Uninstall the retired `harvest-worklog` gem and OMP plugin, then install `omp-worklog`; replace former `harvest-worklog` CLI and `/harvest-worklog` command invocations with `omp-worklog` and `/omp-worklog`. The retired package, executable, command, tools, module, and settings aliases are not retained.
 
 Version `0.14.3` renames the OMP slash command from `/omp-worklog` to `/worklog`; the `omp-worklog` package identity and CLI executable are unchanged.
+
+## Changes in 0.24.1
+
+- Stop double-counting overlap within a local project in timesheet totals and draft previews.
 
 ## Changes in 0.24.0
 
