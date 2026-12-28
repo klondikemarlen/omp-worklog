@@ -134,11 +134,35 @@ For independent comparison with manually recorded Harvest entries, follow the [p
 
 `omp_worklog_preview_project_time_transforms` emits deterministic JSON for local raw intervals. It accepts an inclusive date range and optional exact `repositoryId`, `project`, and `sourceKind` filters; each matching interval is split by local date and grouped by activity, with missing labels reported as `unlabelled`. It defaults to `human_active` and returns the effective top-level `sourceKind`; selecting `agent_turn_elapsed` requires an explicit source-kind request. Set `applyMappings` to create configured Harvest destinations or review-required local destinations for every included group. The output reports groups and draft entries; it never writes Harvest.
 
+### Evidence gap review
+
+```text
+/worklog gaps 2026-10-18T09:00 2026-10-18T10:00 --project "Demo Project"
+/worklog gaps 2026-10-18T09:00 2026-10-18T10:00 --project "Demo Project" --labels
+```
+
+Compare a supplied time range with an exact local project's human-active evidence. Each moment counts once: selected-project coverage takes precedence, followed by human-active evidence from other projects or with no assigned label, then unobserved time. `--labels` shows which projects were active on each span, including overlaps with the selected project. Agent elapsed and inferred response gaps are excluded. Unobserved time does not establish inactivity, a break, or a billable adjustment.
+
+Enter `YYYY-MM-DDTHH:MM` in local time or append a UTC offset (such as `-07:00`) or `Z`. For a repeated clock time when daylight saving ends, specify the offset to select the occurrence (otherwise the earlier one is used). The report displays local boundaries with offsets and elapsed durations. It opens in a local terminal view instead of sending report text to the conversation or a model.
+
+From a shell, run the same diagnostic through the installed OMP package (Node.js 22.13 or later):
+
+```sh
+node ~/.omp/plugins/node_modules/omp-worklog/bin/omp-worklog-gaps \
+  2026-10-18T09:00 2026-10-18T10:00 --project "Demo Project" --labels
+```
+
+The shell command reads the default Project Time ledger, or `--evidence PATH` at the end selects a specific local SQLite ledger or v1 JSON snapshot. The OMP command uses Worklog's configured evidence path. Neither command changes evidence, drafts, or Harvest. Keep outputs from real project data private.
+
 ## Migration from Harvest Worklog
 
 Version `0.14.0` is a clean identity cutover. Uninstall the retired `harvest-worklog` gem and OMP plugin, then install `omp-worklog`; replace former `harvest-worklog` CLI and `/harvest-worklog` command invocations with `omp-worklog` and `/omp-worklog`. The retired package, executable, command, tools, module, and settings aliases are not retained.
 
 Version `0.14.3` renames the OMP slash command from `/omp-worklog` to `/worklog`; the `omp-worklog` package identity and CLI executable are unchanged.
+
+## Changes in 0.22.0
+
+- Explain gaps in one project's local human-active evidence without double-counting concurrent projects or treating unobserved time as inactivity.
 
 ## Changes in 0.21.0
 
