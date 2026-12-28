@@ -1,5 +1,5 @@
 const MAIN_ACTIONS = ["Submit to Harvest", "Save and close", "Refresh evidence"]
-const ENTRY_ACTIONS = ["Edit duration", "Edit adjustment reason", "Edit destination project", "Edit task", "Edit note", "Mark reviewed", "Exclude entry", "Back"]
+const ENTRY_ACTIONS = ["Edit entry", "Mark reviewed", "Exclude entry", "Back"]
 
 function formatDuration(milliseconds) {
   const hours = Math.floor(milliseconds / 3_600_000)
@@ -26,20 +26,26 @@ function parseDuration(value) {
   return Number.isSafeInteger(total) ? total : null
 }
 
-function hasReadyFields(entry) {
-  const hasValidDuration = Number.isSafeInteger(entry.milliseconds) && entry.milliseconds > 0 &&
-    Number.isSafeInteger(entry.candidateMilliseconds) && entry.candidateMilliseconds > 0
-  const increaseHasReason = entry.milliseconds <= entry.candidateMilliseconds ||
-    (typeof entry.adjustmentReason === "string" && entry.adjustmentReason.trim().length > 0)
-  const hasValidReason = !Object.hasOwn(entry, "adjustmentReason") || typeof entry.adjustmentReason === "string"
-  return typeof entry.project === "string" && entry.project.trim().length > 0 &&
-    typeof entry.task === "string" && entry.task.trim().length > 0 &&
-    typeof entry.notes === "string" && entry.notes.trim().length > 0 &&
-    hasValidDuration && hasValidReason && increaseHasReason
+function entryValidationError(entry) {
+  if (!Number.isSafeInteger(entry.milliseconds) || entry.milliseconds <= 0) {
+    return "Enter a duration greater than zero in H:MM[:SS[.sss]] format."
+  }
+  if (!Number.isSafeInteger(entry.candidateMilliseconds) || entry.candidateMilliseconds <= 0) {
+    return "The evidence candidate is invalid. Refresh evidence before reviewing this entry."
+  }
+  if (Object.hasOwn(entry, "adjustmentReason") && typeof entry.adjustmentReason !== "string") {
+    return "Enter a valid adjustment reason."
+  }
+  if (entry.milliseconds > entry.candidateMilliseconds && !entry.adjustmentReason?.trim()) {
+    return "Enter an adjustment reason for time above the evidence candidate."
+  }
+  if (typeof entry.project !== "string" || !entry.project.trim()) return "Enter a destination project."
+  if (typeof entry.task !== "string" || !entry.task.trim()) return "Enter a destination task."
+  if (typeof entry.notes !== "string" || !entry.notes.trim()) return "Enter a factual note."
 }
 
 function isReadyToSubmit(batch) {
-  return batch.entries.length > 0 && batch.entries.every(entry => entry.reviewed === true && hasReadyFields(entry))
+  return batch.entries.length > 0 && batch.entries.every(entry => entry.reviewed === true && !entryValidationError(entry))
 }
 
 function entryLabel(entry, index) {
@@ -78,33 +84,61 @@ function mainOptions(batch) {
   return rows
 }
 
-async function editDuration(ui, entry, save) {
-  const value = await ui.editor("Edit duration (H:MM[:SS[.sss]])", formatDuration(entry.milliseconds))
-  if (value === undefined) return
-
-  const milliseconds = parseDuration(value)
-  if (milliseconds === null || milliseconds <= 0) {
-    ui.notify("Enter a duration greater than zero.", "error")
-    return
-  }
-  entry.milliseconds = milliseconds
-  entry.reviewed = false
-  save()
+function textField(value) {
+  return typeof value === "string" ? value : ""
 }
 
-async function editField(ui, entry, field, title, save) {
-  const currentValue = typeof entry[field] === "string" ? entry[field] : ""
-  const value = await ui.editor(title, currentValue)
-  if (value === undefined) return
+function escapeHtml(value) {
+  return textField(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+}
 
-  entry[field] = value.trim()
-  entry.reviewed = false
-  save()
+function entryForm(entry, fields, validationError) {
+  return `<form>
+  <h2>Edit worklog entry: ${escapeHtml(entry.localProject)}</h2>
+  <p>Evidence candidate: ${formatDuration(entry.candidateMilliseconds)}. This form saves a private draft only.</p>
+  ${validationError ? `<p><strong>${validationError}</strong></p>` : ""}
+  <label>Duration (H:MM[:SS[.sss]]) <input name="duration" value="${escapeHtml(fields.duration)}" required></label>
+  <label>Adjustment reason (required above candidate) <textarea name="adjustmentReason">${escapeHtml(fields.adjustmentReason)}</textarea></label>
+  <label>Destination project <input name="project" value="${escapeHtml(fields.project)}" required></label>
+  <label>Destination task <input name="task" value="${escapeHtml(fields.task)}" required></label>
+  <label>Factual note <textarea name="notes" required>${escapeHtml(fields.notes)}</textarea></label>
+</form>`
+}
+
+async function editEntry(ui, entry, save) {
+  let fields = {
+    duration: formatDuration(entry.milliseconds),
+    adjustmentReason: entry.adjustmentReason,
+    project: entry.project,
+    task: entry.task,
+    notes: entry.notes,
+  }
+  let validationError
+  while (true) {
+    const answer = await ui.formDialog(entryForm(entry, fields, validationError))
+    if (!answer || answer.timedOut) return
+
+    fields = answer.data
+    const changes = {
+      milliseconds: parseDuration(textField(fields.duration)),
+      adjustmentReason: textField(fields.adjustmentReason).trim(),
+      project: textField(fields.project).trim(),
+      task: textField(fields.task).trim(),
+      notes: textField(fields.notes).trim(),
+    }
+    validationError = entryValidationError({ ...changes, candidateMilliseconds: entry.candidateMilliseconds })
+    if (validationError) continue
+
+    Object.assign(entry, changes, { reviewed: false })
+    save()
+    return
+  }
 }
 
 function markReviewed(ui, entry, save) {
-  if (!hasReadyFields(entry)) {
-    ui.notify("Add a nonblank destination project, task, factual note, valid duration, and correction reason when duration exceeds candidate before marking reviewed.", "error")
+  const validationError = entryValidationError(entry)
+  if (validationError) {
+    ui.notify(validationError, "error")
     return false
   }
   entry.reviewed = true
@@ -114,26 +148,15 @@ function markReviewed(ui, entry, save) {
 
 async function reviewEntry(batch, index, ui, save) {
   const entry = batch.entries[index]
-  while (entry && batch.entries.includes(entry)) {
-    const selection = await ui.select(entryLabel(entry, index), [
-      { label: ENTRY_ACTIONS[0] },
-      { label: ENTRY_ACTIONS[1] },
-      { label: ENTRY_ACTIONS[2] },
-      { label: ENTRY_ACTIONS[3] },
-      { label: ENTRY_ACTIONS[4] },
-      { label: ENTRY_ACTIONS[5] },
-      { label: ENTRY_ACTIONS[6] },
-      { label: ENTRY_ACTIONS[7] },
-    ])
-    if (selection === undefined || selection === ENTRY_ACTIONS[7]) return
+  while (true) {
+    const selection = await ui.select(entryLabel(entry, index), ENTRY_ACTIONS)
+    if (selection === undefined || selection === "Back") return
 
-    if (selection === ENTRY_ACTIONS[0]) await editDuration(ui, entry, save)
-    if (selection === ENTRY_ACTIONS[1]) await editField(ui, entry, "adjustmentReason", "Edit adjustment reason", save)
-    if (selection === ENTRY_ACTIONS[2]) await editField(ui, entry, "project", "Edit destination project", save)
-    if (selection === ENTRY_ACTIONS[3]) await editField(ui, entry, "task", "Edit task", save)
-    if (selection === ENTRY_ACTIONS[4]) await editField(ui, entry, "notes", "Edit note", save)
-    if (selection === ENTRY_ACTIONS[5] && markReviewed(ui, entry, save)) return
-    if (selection === ENTRY_ACTIONS[6]) {
+    if (selection === "Edit entry") {
+      await editEntry(ui, entry, save)
+    } else if (selection === "Mark reviewed" && markReviewed(ui, entry, save)) {
+      return
+    } else if (selection === "Exclude entry") {
       batch.entries.splice(index, 1)
       save()
       return
