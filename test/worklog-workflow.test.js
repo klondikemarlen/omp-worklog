@@ -151,7 +151,8 @@ test("when the interactive host lacks native forms, review points to the private
   }), /requires interactive OMP 18\.18\.3.*\/worklog plan/)
 })
 
-test("saving daily review preserves private edits and reopening resumes the same draft", async t => {
+test("when daily review reopens, it resumes the private edited draft without approval", async t => {
+  // Arrange
   const directory = mkdtempSync(path.join(tmpdir(), "worklog-daily-resume-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const logPath = path.join(directory, "evidence.json")
@@ -182,11 +183,13 @@ test("saving daily review preserves private edits and reopening resumes the same
     notify: () => {},
   } }
 
+  // Act
   const saved = await runWorklogAction(["review", "2026-10-18"], context, options)
   const resumed = await runWorklogAction(["review", "2026-10-18"], {
     ...context, ui: { ...context.ui, select: async () => "Save and close" },
   }, options)
 
+  // Assert
   const batch = JSON.parse(readFileSync(saved.details.batchPath, "utf8"))
   assert.equal(resumed.details.batchPath, saved.details.batchPath)
   assert.equal(batch.approved, false)
@@ -195,7 +198,8 @@ test("saving daily review preserves private edits and reopening resumes the same
   assert.equal(statSync(saved.details.batchPath).mode & 0o777, 0o600)
 })
 
-test("refreshing evidence preserves the edited prior draft and requires a fresh review", async t => {
+test("when evidence is refreshed, it archives the edited draft and requires a new review", async t => {
+  // Arrange
   const directory = mkdtempSync(path.join(tmpdir(), "worklog-daily-refresh-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const logPath = path.join(directory, "evidence.json")
@@ -223,11 +227,13 @@ test("refreshing evidence preserves the edited prior draft and requires a fresh 
     notify: () => {},
   } }
 
+  // Act
   const initial = await runWorklogAction(["review", "2026-10-18"], context, options)
   evidence.entries[0].endAtMs = startAtMs + 7_200_000
   writeFileSync(logPath, JSON.stringify(evidence))
   await runWorklogAction(["review", "2026-10-18"], context, options)
 
+  // Assert
   const reviewDirectory = path.dirname(initial.details.batchPath)
   const previous = readdirSync(reviewDirectory).find(name => name.startsWith("previous-"))
   const preserved = JSON.parse(readFileSync(path.join(reviewDirectory, previous, "review.json"), "utf8"))
