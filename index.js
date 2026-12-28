@@ -11,6 +11,8 @@ import {
   readProjectTimeState,
   resolveProjectTimeDate,
 } from "./project-time.js"
+import { EVIDENCE_GAP_ARGUMENTS, EVIDENCE_GAP_TIME_HELP, parseEvidenceGapArgs } from "./evidence-gaps.js"
+import { showEvidenceGaps } from "./evidence-gaps-view.js"
 import { createWorklogTools, runWorklogAction } from "./worklog-workflow.js"
 import { registerLiveWorklogStatus } from "./live-status.js"
 import { formatTimesheetSummaryUsage, requestTimesheetSummary, TIMESHEET_SUMMARY_WIDGET } from "./timesheet-summary.js"
@@ -241,10 +243,12 @@ const OMP_WORKLOG_USAGE = [
   `  /${WORKLOG_COMMAND} timesheet DATE [--project PROJECT] [--summary]`,
   `  /${WORKLOG_COMMAND} usage`,
   `  /${WORKLOG_COMMAND} stats FROM [TO] [--project PROJECT] [--until HH:MM]`,
+  `  /${WORKLOG_COMMAND} gaps ${EVIDENCE_GAP_ARGUMENTS}`,
   `  /${WORKLOG_COMMAND} plan DATE [--project PROJECT] [--until HH:MM]`,
   `  /${WORKLOG_COMMAND} submit BATCH_PATH [--dry-run]`,
   "",
   "Dates: today, yesterday, or YYYY-MM-DD. --until clips only the final day.",
+  `Gap boundaries: ${EVIDENCE_GAP_TIME_HELP}`,
   "Timesheet totals use no model. --summary sends selected evidence to the active model and may use quota.",
   "Review defaults to today: edit entries inside OMP, then choose Submit to Harvest.",
   "Plans remain available for file-based and programmatic review.",
@@ -269,6 +273,12 @@ const TIMESHEET_FLAGS = {
   "--help": "Show local Project Time timesheet help",
 }
 
+const GAP_FLAGS = {
+  "--project": "Exact OMP Project Time project name",
+  "--labels": "Show all active project labels on each span",
+  "--help": "Show evidence gap report help",
+}
+
 export function ompWorklogArgumentCompletions(argumentPrefix, projects = []) {
   const input = argumentPrefix
   const trimmed = input.trim()
@@ -277,6 +287,7 @@ export function ompWorklogArgumentCompletions(argumentPrefix, projects = []) {
     { label: "timesheet", value: "timesheet", description: "Review compact human-active totals" },
     { label: "usage", value: "usage", description: "Read local timesheet summary token usage" },
     { label: "stats", value: "stats", description: "Compare daily human and AI timings by project" },
+    { label: "gaps", value: "gaps", description: "Explain human-active evidence gaps in a local time range" },
     { label: "plan", value: "plan", description: "Prepare a private concurrent-work review batch" },
     { label: "submit", value: "submit", description: "Approve and file a reviewed batch, or preflight it" },
     { label: "help", value: "help", description: "Show Worklog commands" },
@@ -291,6 +302,11 @@ export function ompWorklogArgumentCompletions(argumentPrefix, projects = []) {
     if (!parsed?.[1] || parsed[1].startsWith("--")) return null
 
     return completionForFlag(input, { "--dry-run": "Preflight without creating Harvest entries", "--help": "Show command help" })
+  }
+  if (first === "gaps") {
+    if (words.length < 3 || words[1].startsWith("--") || words[2].startsWith("--")) return null
+
+    return completionForProject(input, projects) ?? completionForFlag(input, GAP_FLAGS, ["--labels"])
   }
   if (!["review", "timesheet", "stats", "plan"].includes(first)) return null
 
@@ -325,7 +341,7 @@ export function ompWorklogArgumentCompletions(argumentPrefix, projects = []) {
     "--until": "Local HH:MM cutoff on the final day",
     "--help": "Show command help",
   }
-  const flagChoices = completionForFlag(input, flags)
+  const flagChoices = completionForFlag(input, flags, first === "timesheet" ? ["--summary"] : [])
   if (first === "stats" && optionIndex === -1 && positionals.length === 1 && input.endsWith(" ")) {
     const dates = dateCompletions().map(choice => ({ ...choice, value: `${trimmed} ${choice.value}` }))
     return [...dates, ...(flagChoices || [])]
@@ -333,12 +349,12 @@ export function ompWorklogArgumentCompletions(argumentPrefix, projects = []) {
   return flagChoices
 }
 
-function completionForFlag(input, flags) {
+function completionForFlag(input, flags, standaloneFlags = []) {
   const trimmed = input.trim()
   const words = trimmed.split(/\s+/)
   const current = input.endsWith(" ") ? "" : words.at(-1)
   const previous = input.endsWith(" ") ? words.at(-1) : words.at(-2)
-  if (!current && previous?.startsWith("--") && !(flags === TIMESHEET_FLAGS && previous === "--summary")) return null
+  if (!current && previous?.startsWith("--") && !standaloneFlags.includes(previous)) return null
   if (current && !current.startsWith("--")) return null
 
   const base = current ? trimmed.slice(0, -current.length).trimEnd() : trimmed
@@ -479,6 +495,12 @@ export function parseOmpWorklogArguments(args) {
   if (!words || words.length === 0) return null
   const help = ["--help", "-h"].includes(words.at(-1))
   const form = help ? words.slice(0, -1) : words
+  if (words[0] === "gaps") {
+    if (help) return { help: true }
+
+    const gapArgs = parseEvidenceGapArgs(form.slice(1))
+    return gapArgs ? { gapArgs } : null
+  }
   if (!isWorklogForm(form, help)) return null
   return help ? { help: true } : { argv: words }
 }
@@ -518,7 +540,7 @@ export default async function ompWorklogExtension(pi, options = {}) {
     run: options.runWorklogCommand ?? runCommand,
   }
   pi.registerCommand(WORKLOG_COMMAND, {
-    description: "Review worklogs, inspect local timesheets and summary usage, or submit reviewed batches",
+    description: "Review worklogs, inspect local timesheets and evidence gaps, or submit reviewed batches",
     getArgumentCompletions: input => {
       const loader = /^(review|stats|plan)(?:\s|$)/i.test(input.trimStart()) ? loadReportProjects : loadProjects
       return ompWorklogArgumentCompletions(input, loader(projectTimeLogPath))
@@ -531,6 +553,10 @@ export default async function ompWorklogExtension(pi, options = {}) {
       }
 
       try {
+        if (parsed.gapArgs) {
+          await showEvidenceGaps(ctx, parsed.gapArgs, projectTimeLogPath || undefined)
+          return
+        }
         if (parsed.argv[0] === "usage") {
           pi.sendMessage({
             customType: "omp-worklog-usage",
