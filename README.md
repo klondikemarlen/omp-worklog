@@ -128,7 +128,7 @@ OMP Worklog reads Project Time's persisted `omp-project-time/evidence` v1 entrie
 
 Drafts preserve every positive interval using raw milliseconds, even when rounded decimal `hours` are zero. Exact displayed duration is review evidence, not a Harvest rounding or billable-time policy. Both range endpoints must be real calendar dates.
 
-For independent comparison with manually recorded Harvest entries, follow the [private calibration workflow](/docs/calibration.md). Do not tune from incomplete baselines or commit personal evidence.
+For independent comparison with manually recorded Ice Fog Time entries, follow the [private calibration workflow](/docs/calibration.md). Reference capture is read-only in Ice Fog Time and separate from Harvest submission. Do not tune from incomplete baselines or commit personal evidence.
 
 ### Activity transforms
 
@@ -159,6 +159,10 @@ The shell command reads the default Project Time ledger, or `--evidence PATH` at
 Version `0.14.0` is a clean identity cutover. Uninstall the retired `harvest-worklog` gem and OMP plugin, then install `omp-worklog`; replace former `harvest-worklog` CLI and `/harvest-worklog` command invocations with `omp-worklog` and `/omp-worklog`. The retired package, executable, command, tools, module, and settings aliases are not retained.
 
 Version `0.14.3` renames the OMP slash command from `/omp-worklog` to `/worklog`; the `omp-worklog` package identity and CLI executable are unchanged.
+
+## Changes in 0.23.0
+
+- Capture a day's independently recorded Ice Fog Time entries as a private calibration reference, without changing those entries or submitting a Worklog draft.
 
 ## Changes in 0.22.0
 

@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util"
+
+import { captureIceFogTimeReference } from "../ice-fog-time-reference.js"
+
+const usage = "Usage: omp-worklog-ifa-reference DATE --cohort NAME --confirmed-independent"
+const help = `${usage}\nSave one independently recorded Ice Fog Time day using IFA_TIME_KEY. The cohort must already exist under ~/.omp/worklog-calibration/.`
+
+async function run() {
+  let args
+  try {
+    args = parseArgs({
+      allowPositionals: true,
+      options: {
+        cohort: { type: "string" },
+        "confirmed-independent": { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+    })
+  } catch {
+    throw new Error(usage)
+  }
+  if (args.values.help) {
+    console.log(help)
+    return
+  }
+  if (args.positionals.length !== 1 || !args.values.cohort) throw new Error(usage)
+  if (!args.values["confirmed-independent"]) {
+    throw new Error("Confirm the Ice Fog Time entries independently before inspecting the Worklog candidate, then pass --confirmed-independent.")
+  }
+
+  const [date] = args.positionals
+  const cohort = args.values.cohort
+  const { entryCount } = await captureIceFogTimeReference({ date, cohort, key: process.env.IFA_TIME_KEY })
+  console.log(`Saved ${entryCount} ${entryCount === 1 ? "entry" : "entries"} to ${cohort}/${date}/reference.json in the private calibration dossier.`)
+}
+
+try {
+  await run()
+} catch (error) {
+  console.error(error.message)
+  process.exitCode = 1
+}
