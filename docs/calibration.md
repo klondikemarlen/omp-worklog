@@ -29,12 +29,12 @@ mkdir -p -m 700 ~/.omp/worklog-calibration
 mkdir -m 700 ~/.omp/worklog-calibration/ice-fog-baseline
 ```
 
-Create a personal API key on your Ice Fog Time Profile page and make it available to the local shell as `IFA_TIME_KEY`; do not paste it into a command line, chat, or repository file. Ice Fog Time's personal key permits writes to the owner's entries, but this command only makes one GET to the personal time-entry endpoint and does not follow redirects.
+Create a personal API key on your Ice Fog Time Profile page and export it locally as `ICE_FOG_TIME_API_KEY`. Keep it out of shell history, chat, and tracked files. Ice Fog Time's personal key permits writes to the owner's entries, but this command only makes one GET to the personal time-entry endpoint and does not follow redirects.
 
 With Node.js 22.13 or later, run the installed OMP package's reference command after independent confirmation. Replace the sample date and cohort name:
 
 ```sh
-node ~/.omp/plugins/node_modules/omp-worklog/bin/omp-worklog-ifa-reference \
+node ~/.omp/plugins/node_modules/omp-worklog/bin/omp-worklog-ice-fog-time-reference \
   2026-12-28 --cohort ice-fog-baseline --confirmed-independent
 ```
 

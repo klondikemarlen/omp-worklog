@@ -3,8 +3,8 @@ import { parseArgs } from "node:util"
 
 import { captureIceFogTimeReference } from "../ice-fog-time-reference.js"
 
-const usage = "Usage: omp-worklog-ifa-reference DATE --cohort NAME --confirmed-independent"
-const help = `${usage}\nSave one independently recorded Ice Fog Time day using IFA_TIME_KEY. The cohort must already exist under ~/.omp/worklog-calibration/.`
+const usage = "Usage: omp-worklog-ice-fog-time-reference DATE --cohort NAME --confirmed-independent"
+const help = `${usage}\nSave one independently recorded Ice Fog Time day using ICE_FOG_TIME_API_KEY. The cohort must already exist under ~/.omp/worklog-calibration/.`
 
 async function run() {
   let args
@@ -31,7 +31,7 @@ async function run() {
 
   const [date] = args.positionals
   const cohort = args.values.cohort
-  const { entryCount } = await captureIceFogTimeReference({ date, cohort, key: process.env.IFA_TIME_KEY })
+  const { entryCount } = await captureIceFogTimeReference({ date, cohort, key: process.env.ICE_FOG_TIME_API_KEY })
   console.log(`Saved ${entryCount} ${entryCount === 1 ? "entry" : "entries"} to ${cohort}/${date}/reference.json in the private calibration dossier.`)
 }
 

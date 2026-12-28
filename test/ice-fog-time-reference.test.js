@@ -6,7 +6,7 @@ import { join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-const command = fileURLToPath(new URL("../bin/omp-worklog-ifa-reference", import.meta.url))
+const command = fileURLToPath(new URL("../bin/omp-worklog-ice-fog-time-reference", import.meta.url))
 const date = "2024-02-29"
 const cohort = "ice-fog-baseline"
 const entry = { id: 1, spentDate: date, projectId: 23, taskId: 45, hours: 0.125 }
@@ -40,7 +40,7 @@ function runCapture(home, { args = [date, "--cohort", cohort, "--confirmed-indep
     };
   `
   return spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(fixture)}`, command, ...args], {
-    env: { HOME: home, IFA_TIME_KEY: key },
+    env: { HOME: home, ICE_FOG_TIME_API_KEY: key },
     encoding: "utf8",
   })
 }
@@ -106,8 +106,8 @@ const unavailableDays = [
   { name: "independent confirmation was omitted", options: { args: [date, "--cohort", cohort] }, error: /Confirm the Ice Fog Time entries independently/ },
   { name: "the date is not a calendar day", options: { args: ["2023-02-29", "--cohort", cohort, "--confirmed-independent"] }, error: /real calendar date/ },
   { name: "the cohort name escapes the dossier", options: { args: [date, "--cohort", "../outside", "--confirmed-independent"] }, error: /folder directly inside/ },
-  { name: "no API key is set", options: { key: "" }, error: /Set IFA_TIME_KEY locally/ },
-  { name: "the API rejects the key", options: { response: { status: 401, body: "Untrusted provider body" } }, error: /^Ice Fog Time rejected the personal API key\. Check IFA_TIME_KEY locally\.\n$/ },
+  { name: "no API key is set", options: { key: "" }, error: /Set ICE_FOG_TIME_API_KEY locally/ },
+  { name: "the API rejects the key", options: { response: { status: 401, body: "Untrusted provider body" } }, error: /^Ice Fog Time rejected the personal API key\. Check ICE_FOG_TIME_API_KEY locally\.\n$/ },
   { name: "the response is not JSON", options: { response: { body: "<html>Sign in</html>" } }, error: /did not return a readable reference response/ },
   { name: "the response advertises a next page", options: { response: { ...responseWithEntries([stoppedEntry]), headers: { Link: '</page-2>; rel="next"' } } }, error: /returned a partial page/ },
   { name: "the response is HTTP partial content", options: { response: { ...responseWithEntries([stoppedEntry]), status: 206 } }, error: /returned a partial response/ },

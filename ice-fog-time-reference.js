@@ -43,7 +43,7 @@ function validateCapture(date, cohort, key) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(cohort ?? "")) {
     throw new Error("--cohort must name an existing folder directly inside the private calibration dossier.")
   }
-  if (!key?.trim()) throw new Error("Set IFA_TIME_KEY locally before capturing a reference. Do not paste it into chat.")
+  if (!key?.trim()) throw new Error("Set ICE_FOG_TIME_API_KEY locally before capturing a reference. Do not paste it into chat.")
 }
 
 function requirePrivateDirectory(directory, label, { allowMissing = false } = {}) {
@@ -89,7 +89,7 @@ async function readReferenceEntries(date, key, request) {
   if (response.status !== 200) {
     await response.body?.cancel()
     if (response.status === 401 || response.status === 403) {
-      throw new Error("Ice Fog Time rejected the personal API key. Check IFA_TIME_KEY locally.")
+      throw new Error("Ice Fog Time rejected the personal API key. Check ICE_FOG_TIME_API_KEY locally.")
     }
     throw new Error(`Ice Fog Time returned HTTP ${response.status}. No reference was saved.`)
   }
