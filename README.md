@@ -160,6 +160,10 @@ Version `0.14.0` is a clean identity cutover. Uninstall the retired `harvest-wor
 
 Version `0.14.3` renames the OMP slash command from `/omp-worklog` to `/worklog`; the `omp-worklog` package identity and CLI executable are unchanged.
 
+## Changes in 0.24.0
+
+- Use `omp-worklog-ice-fog-time-reference` and `ICE_FOG_TIME_API_KEY` for Ice Fog Time calibration. These replace the abbreviated command and environment variable.
+
 ## Changes in 0.23.0
 
 - Capture a day's independently recorded Ice Fog Time entries as a private calibration reference, without changing those entries or submitting a Worklog draft.
