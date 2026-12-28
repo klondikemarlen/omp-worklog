@@ -320,7 +320,8 @@ function projectTimeTotals(plan) {
     const harvest = entry.task === undefined
       ? undefined
       : entry.task === "Review destination" ? "Review destination" : `${entry.project} / ${entry.task}`
-    for (const source of entry.sources?.length ? entry.sources : [entry]) {
+    const durations = entry.localProjectDurations ?? (entry.sources?.length ? entry.sources : [entry])
+    for (const source of durations) {
       const spentDate = source.spentDate ?? entry.spentDate
       const project = source.project ?? entry.project
       const key = JSON.stringify([spentDate, project, harvest])
@@ -461,22 +462,37 @@ function formatDayTotal(milliseconds) {
 }
 
 function timesheetEntries(groups, mappings) {
-  const entries = new Map()
-
+  const projectDays = new Map()
   for (const group of groups) {
-    const destination = timesheetDestination(group, mappings)
-    const key = JSON.stringify([group.spentDate, destination.project, destination.task])
-    const entry = entries.get(key) ?? {
-      spentDate: group.spentDate,
-      project: destination.project,
-      task: destination.task,
-      destination: destination.label,
-      milliseconds: 0,
-      sources: [],
+    const project = group.project || "Unlabelled Project Time project"
+    const key = JSON.stringify([group.spentDate, project])
+    let day = projectDays.get(key)
+    if (!day) {
+      day = { spentDate: group.spentDate, project }
+      projectDays.set(key, day)
     }
-    entry.milliseconds += group.milliseconds
-    entry.sources.push(...group.sources)
-    entries.set(key, entry)
+
+    const destination = timesheetDestination(group, mappings)
+    const slot = group.harvest ? "mapped" : "review"
+    const draft = day[slot] ??= { destination, sources: [] }
+    for (const source of group.sources) draft.sources.push(source)
+  }
+
+  const entries = new Map()
+  for (const day of projectDays.values()) {
+    const { mapped, review } = day
+    const reviewMilliseconds = review ? draftCoverageMilliseconds(review.sources) : 0
+    if (mapped) {
+      // Minutes that still need a destination take precedence over a configured mapping.
+      const allSources = review ? [...mapped.sources, ...review.sources] : mapped.sources
+      const mappedMilliseconds = draftCoverageMilliseconds(allSources) - reviewMilliseconds
+      if (mappedMilliseconds > 0) {
+        addTimesheetEntry(entries, day, mapped, mappedMilliseconds)
+      } else if (review) {
+        for (const source of mapped.sources) review.sources.push(source)
+      }
+    }
+    if (review) addTimesheetEntry(entries, day, review, reviewMilliseconds)
   }
 
   return [...entries.values()]
@@ -485,8 +501,42 @@ function timesheetEntries(groups, mappings) {
       hours: displayHours(entry.milliseconds),
       sources: entry.sources.sort(compareEvidenceSources),
     }))
-    .filter(entry => entry.milliseconds > 0)
     .sort((left, right) => left.spentDate.localeCompare(right.spentDate) || left.project.localeCompare(right.project) || left.task.localeCompare(right.task))
+}
+
+function draftCoverageMilliseconds(sources) {
+  sources.sort((left, right) => left.segmentStartAtMs - right.segmentStartAtMs)
+  let milliseconds = 0
+  let coveredThrough = -Infinity
+  for (const { segmentStartAtMs, segmentEndAtMs } of sources) {
+    if (segmentEndAtMs <= coveredThrough) continue
+
+    milliseconds += segmentEndAtMs - Math.max(segmentStartAtMs, coveredThrough)
+    coveredThrough = segmentEndAtMs
+  }
+  return milliseconds
+}
+
+function addTimesheetEntry(entries, day, { destination, sources }, milliseconds) {
+  const key = JSON.stringify([day.spentDate, destination.project, destination.task])
+  const localProjectDuration = { project: day.project, milliseconds }
+  const entry = entries.get(key)
+  if (entry) {
+    entry.milliseconds += milliseconds
+    entry.localProjectDurations.push(localProjectDuration)
+    for (const source of sources) entry.sources.push(source)
+    return
+  }
+
+  entries.set(key, {
+    spentDate: day.spentDate,
+    project: destination.project,
+    task: destination.task,
+    destination: destination.label,
+    milliseconds,
+    localProjectDurations: [localProjectDuration],
+    sources,
+  })
 }
 
 function timesheetDestination(group, mappings) {

@@ -265,6 +265,90 @@ test("when destinations are configured or require review, it creates a multi-pro
   assert.match(draft, /source entry-unmapped-project/)
 })
 
+test("when two local projects share a mapped destination, only overlap within each project is counted once", () => {
+  // Arrange
+  const day = "2026-07-17"
+  const start = new Date(2026, 6, 17, 9).getTime()
+  const state = evidenceState([
+    { id: "alpha-build", project: "Alpha", repositoryId: "repo-one", sourceKind: "human_active", activity: "Build", startAtMs: start, endAtMs: start + 3_600_000 },
+    { id: "alpha-test", project: "Alpha", repositoryId: "repo-two", sourceKind: "human_active", activity: "Test", startAtMs: start + 1_800_000, endAtMs: start + 5_400_000 },
+    { id: "beta-review", project: "Beta", repositoryId: "repo-two", sourceKind: "human_active", activity: "Review", startAtMs: start, endAtMs: start + 3_600_000 },
+  ])
+  const destination = { project: "Internal", task: "Development" }
+  const mappings = parseProjectTimeMappings({ Alpha: destination, Beta: destination })
+
+  // Act
+  const plan = projectTimeTransform(state, mappings, { from: day, to: day, applyMappings: true })
+  const summary = formatProjectTimeCommandSummary(plan)
+  const draft = formatProjectTimeEntryDrafts(plan)
+
+  // Assert
+  assert.match(summary, /Project: Alpha\nDuration: 1:30\nHarvest: Internal \/ Development/)
+  assert.match(summary, /Project: Beta\nDuration: 1:00\nHarvest: Internal \/ Development/)
+  assert.match(draft, /Project: Internal\nTask: Development\nDestination: Configured Harvest destination\nDuration: 2:30/)
+  assert.match(draft, /Build · 1:00 \(source alpha-build/)
+  assert.match(draft, /Test · 1:00 \(source alpha-test/)
+})
+
+test("when a mapped interval overlaps an unassigned interval, the shared minutes stay in destination review", () => {
+  // Arrange
+  const day = "2026-07-17"
+  const start = new Date(2026, 6, 17, 9).getTime()
+  const state = evidenceState([
+    { id: "mapped", project: "Demo", sourceKind: "human_active", startAtMs: start, endAtMs: start + 3_600_000 },
+    { id: "unassigned", project: "Demo", sourceKind: "human_active", workItemAttribution: "unassigned", startAtMs: start + 1_800_000, endAtMs: start + 5_400_000 },
+  ])
+  const mappings = parseProjectTimeMappings({ Demo: { project: "Internal", task: "Development" } })
+
+  // Act
+  const plan = projectTimeTransform(state, mappings, { from: day, to: day, applyMappings: true })
+
+  // Assert
+  assert.deepEqual(plan.entries.map(({ task, milliseconds }) => ({ task, milliseconds })), [
+    { task: "Review destination", milliseconds: 3_600_000 },
+    { task: "Development", milliseconds: 1_800_000 },
+  ])
+})
+
+test("when mapped time is entirely covered by unassigned evidence, the review draft retains both sources", () => {
+  // Arrange
+  const day = "2026-07-17"
+  const start = new Date(2026, 6, 17, 9).getTime()
+  const state = evidenceState([
+    { id: "mapped", project: "Demo", sourceKind: "human_active", startAtMs: start + 1_800_000, endAtMs: start + 3_600_000 },
+    { id: "unassigned", project: "Demo", sourceKind: "human_active", workItemAttribution: "unassigned", startAtMs: start, endAtMs: start + 3_600_000 },
+  ])
+  const mappings = parseProjectTimeMappings({ Demo: { project: "Internal", task: "Development" } })
+
+  // Act
+  const plan = projectTimeTransform(state, mappings, { from: day, to: day, applyMappings: true })
+  const draft = formatProjectTimeEntryDrafts(plan)
+
+  // Assert
+  assert.match(draft, /Task: Review destination\nDestination: .+\nDuration: 1:00/)
+  assert.doesNotMatch(draft, /Task: Development/)
+  assert.match(draft, /source mapped/)
+  assert.match(draft, /source unassigned/)
+})
+
+test("when overlapping intervals cross midnight, each local date keeps only its own duration", () => {
+  // Arrange
+  const midnight = new Date(2026, 6, 18).getTime()
+  const state = evidenceState([
+    { project: "Night shift", sourceKind: "human_active", startAtMs: midnight - 3_600_000, endAtMs: midnight + 1_800_000 },
+    { project: "Night shift", sourceKind: "human_active", startAtMs: midnight - 1_800_000, endAtMs: midnight + 3_600_000 },
+  ])
+
+  // Act
+  const plan = projectTimeTransform(state, new Map(), { from: "2026-07-17", to: "2026-07-18", applyMappings: true })
+
+  // Assert
+  assert.deepEqual(plan.entries.map(({ spentDate, milliseconds }) => ({ spentDate, milliseconds })), [
+    { spentDate: "2026-07-17", milliseconds: 3_600_000 },
+    { spentDate: "2026-07-18", milliseconds: 3_600_000 },
+  ])
+})
+
 test("when more than twenty-one totals exist, it limits the interactive summary", () => {
   // Arrange
   // Act
