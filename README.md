@@ -82,9 +82,9 @@ Type `/worklog ` to discover commands. Date aliases complete contextually. After
 
 ### Daily Human and AI Reports and Reviewed Batches
 
-At the end of a workday, run `/worklog review`. It opens today's worklog inside OMP: edit each project's duration, destination, and factual note, then choose **Mark reviewed** or **Exclude entry**. A duration above the automatic candidate also requires **Edit adjustment reason**. When all retained entries are ready, choose **Submit to Harvest** and confirm the displayed snapshot. No JSON editing or path copying is required. Use `/worklog review yesterday` for another day.
+At the end of a workday, run `/worklog review`. Choose a project and select **Edit entry** to change its duration, destination, factual note, and any adjustment reason in one form. A duration above the automatic candidate requires a reason. Choose **Mark reviewed** or **Exclude entry** separately. When all retained entries are ready, choose **Submit to Harvest** and confirm the displayed snapshot. Use `/worklog review yesterday` for another day.
 
-**Save and close** preserves your private draft, including correction reasons, for the next run. **Refresh evidence** rebuilds the snapshot after confirmation, clears corrections and review state, and retains the prior draft privately. Review does not submit anything until you approve the final confirmation.
+**Save and close** preserves your private draft, including correction reasons, for the next run. **Refresh evidence** rebuilds the snapshot after confirmation, clears corrections and review state, and retains the prior draft privately. Review does not submit anything until you approve the final confirmation. Daily review requires OMP 18.18.3 or later on a host with native form dialogs, such as the terminal UI. Other hosts can use the [private file-based review flow](/docs/billing.md#prepare-and-review-a-daily-batch).
 
 ```text
 /worklog stats 2026-10-05 2026-10-18
@@ -139,6 +139,10 @@ For independent comparison with manually recorded Harvest entries, follow the [p
 Version `0.14.0` is a clean identity cutover. Uninstall the retired `harvest-worklog` gem and OMP plugin, then install `omp-worklog`; replace former `harvest-worklog` CLI and `/harvest-worklog` command invocations with `omp-worklog` and `/omp-worklog`. The retired package, executable, command, tools, module, and settings aliases are not retained.
 
 Version `0.14.3` renames the OMP slash command from `/omp-worklog` to `/worklog`; the `omp-worklog` package identity and CLI executable are unchanged.
+
+## Changes in 0.21.0
+
+- Edit each daily worklog entry in one native form. Form saves remain private and separate from review and final Harvest approval.
 
 ## Changes in 0.19.1
 
