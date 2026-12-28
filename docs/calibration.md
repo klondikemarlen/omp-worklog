@@ -2,7 +2,7 @@
 
 ## Purpose and Ownership
 
-Calibration asks whether Worklog reduces the work of preparing a reviewed time log. Project Time is automatic evidence, not a billable-time measurement. Harvest is an independently recorded daily reference, not a training target or permission to submit the candidate.
+Calibration asks whether Worklog reduces the work of preparing a reviewed time log. Project Time is automatic evidence, not a billable-time measurement. Ice Fog Time is the independently recorded daily reference for new cohorts, not a training target or permission to submit the candidate. Keep historical Harvest snapshots in their original cohort; do not count them in the Ice Fog Time baseline.
 
 [Issue #133](https://github.com/klondikemarlen/omp-worklog/issues/133) owns the baseline and acceptance criteria. Project Time owns collection defects; Worklog owns downstream grouping, mappings, and review output; the human reviewer owns reference confirmation and discrepancy classification.
 
@@ -12,13 +12,33 @@ Keep the dossier outside the checkout, for example `~/.omp/worklog-calibration/`
 
 For each reviewed local business day:
 
-1. Record or confirm the normal Harvest entry **before** inspecting that day's candidate. Preserve that order; a reference copied from the candidate cannot measure independent agreement.
-2. Freeze date-bounded `human_active` evidence and the deterministic Worklog draft. Keep exact milliseconds, source IDs, content hashes, and the mapping/configuration hash. Do not mix `agent_turn_elapsed` into the candidate or rewrite overlapping intervals into presumed billable duration.
-3. Preserve the independently confirmed reference: entry ID, date, destination project/task IDs, and duration. Omit notes unless reconciliation actually needs them. This is a read-only snapshot; no importer is currently provided by this repository.
+1. Record or confirm the completed day in Ice Fog Time **before** inspecting that day's candidate. A reference copied from the candidate cannot measure independent agreement.
+2. [Capture the confirmed Ice Fog Time day](#capture-the-ice-fog-time-reference) in the private dossier.
+3. Freeze date-bounded `human_active` evidence and the deterministic Worklog candidate. Keep exact milliseconds, source IDs, content hashes, and the mapping/configuration hash. Do not mix `agent_turn_elapsed` into the candidate or rewrite overlapping intervals into presumed billable duration.
 4. Record date, time zone, OMP/Project Time/Worklog versions, the active-window setting, and capture time. Revisions to a reference become a new record, not an overwrite of the frozen baseline.
-5. Reconcile daily aggregates using a reviewer-confirmed destination project/task key. Keep unmapped local projects visible and mark them not comparable until a real join exists. Normalize reference hours only at comparison time; retain candidate milliseconds unchanged.
+5. Reconcile daily aggregates against a reviewer-confirmed Ice Fog Time project/task ID pair. Keep unmatched local projects visible and mark them not comparable until a real join exists. Do not use a saved Harvest mapping as an Ice Fog Time match. Normalize reference hours only at comparison time; retain candidate milliseconds unchanged.
 
 A daily folder can retain `evidence.json`, `candidate.json`, `reference.json`, and `reconciliation.json`. These are private operating artifacts, not a new public evidence schema. Do not backfill missing independent days as if their candidates had been frozen at day close.
+
+## Capture the Ice Fog Time Reference
+
+If you have not already prepared a private cohort, create one with owner-only permissions:
+
+```sh
+mkdir -p -m 700 ~/.omp/worklog-calibration
+mkdir -m 700 ~/.omp/worklog-calibration/ice-fog-baseline
+```
+
+Create a personal API key on your Ice Fog Time Profile page and make it available to the local shell as `IFA_TIME_KEY`; do not paste it into a command line, chat, or repository file. Ice Fog Time's personal key permits writes to the owner's entries, but this command only makes one GET to the personal time-entry endpoint and does not follow redirects.
+
+With Node.js 22.13 or later, run the installed OMP package's reference command after independent confirmation. Replace the sample date and cohort name:
+
+```sh
+node ~/.omp/plugins/node_modules/omp-worklog/bin/omp-worklog-ifa-reference \
+  2026-12-28 --cohort ice-fog-baseline --confirmed-independent
+```
+
+The command saves `reference.json` under the date's folder only after the API returns the complete requested day. It preserves entry, project and task IDs, the recorded date, and hours. It omits notes, identity, and billing fields, ignores zero-hour placeholders, and rejects a running timer, an incomplete response, or a day without positive-duration entries. Existing snapshots are not replaced. The command reports only the count and relative location; it does not read Project Time, generate a candidate, or submit anything.
 
 ## Review and Controlled Change
 

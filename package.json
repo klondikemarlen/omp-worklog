@@ -1,11 +1,12 @@
 {
   "name": "omp-worklog",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "Concurrent-project work logs with reviewed, safe Harvest batch filing.",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "omp-worklog-gaps": "bin/omp-worklog-gaps"
+    "omp-worklog-gaps": "bin/omp-worklog-gaps",
+    "omp-worklog-ifa-reference": "bin/omp-worklog-ifa-reference"
   },
   "scripts": {
     "test": "npm run test:omp",
