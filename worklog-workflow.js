@@ -174,8 +174,8 @@ function filingSummary(submitted, batchPath) {
 }
 
 async function runDailyReview(params, context, options) {
-  if (!context.hasUI || !["select", "editor", "confirm"].every(method => typeof context.ui?.[method] === "function")) {
-    throw new Error("Daily review requires interactive OMP. Use plan and an explicitly approved batch for headless filing.")
+  if (!context.hasUI || !["select", "formDialog", "confirm"].every(method => typeof context.ui?.[method] === "function")) {
+    throw new Error("Daily review requires interactive OMP 18.18.3 or later with native forms. Use /worklog plan and an explicitly reviewed and approved batch otherwise.")
   }
 
   const batchPath = dailyBatchPath(params, options)

@@ -25,7 +25,7 @@ function makeBatch(entries = [makeEntry()]) {
   return { format: "omp-worklog/review-batch", version: 1, from: "2026-10-18", to: "2026-10-18", approved: false, entries }
 }
 
-function createUI(selections, edits = []) {
+function createUI(selections, forms = []) {
   const observed = { selectors: [] }
   return {
     observed,
@@ -35,7 +35,10 @@ function createUI(selections, edits = []) {
         assert.ok(selections.length > 0, "the scenario must account for every selector")
         return selections.shift()
       },
-      editor: async () => edits.shift(),
+      formDialog: async () => {
+        assert.ok(forms.length > 0, "the scenario must account for every form")
+        return forms.shift()
+      },
       notify: () => {},
     },
   }
@@ -45,26 +48,49 @@ function projectRow(index = 0) {
   return `1. Demo — ${index ? "reviewed" : "unreviewed"} — 1:01:01.234`
 }
 
-test("when an above-candidate duration needs a reason before review, it saves and reviews the human correction", async () => {
+function submittedEntry(overrides = {}) {
+  return { data: {
+    duration: "1:01:01.234",
+    adjustmentReason: "",
+    project: "Internal",
+    task: "Development",
+    notes: "Reviewed progress",
+    ...overrides,
+  } }
+}
+
+test("when an entire edited entry is valid, its correction and destination are saved together before review", async () => {
   // Arrange
-  const batch = makeBatch([makeEntry()])
+  const batch = makeBatch()
   const { ui } = createUI([
-    projectRow(),
-    "Edit duration",
-    "Mark reviewed",
-    "Edit adjustment reason",
-    "Mark reviewed",
-    "Submit to Harvest",
-  ], ["1:02:01.234", "Worked beyond tracked sessions"])
+    projectRow(), "Edit entry", "Mark reviewed", "Submit to Harvest",
+  ], [submittedEntry({
+    duration: "1:02:01.234",
+    adjustmentReason: "Worked beyond tracked sessions",
+    project: "  Corrected destination\n",
+    task: " Analysis ",
+    notes: "Reviewed the interval\nConfirmed the destination",
+  })])
+  const savedEntries = []
 
   // Act
-  const outcome = await reviewDailyWorklog(batch, ui, () => {})
+  const outcome = await reviewDailyWorklog(batch, ui, draft => savedEntries.push({ ...draft.entries[0] }))
 
   // Assert
   assert.equal(outcome.action, "submit")
-  assert.equal(batch.entries[0].milliseconds, 3_721_234)
-  assert.equal(batch.entries[0].adjustmentReason, "Worked beyond tracked sessions")
+  assert.deepEqual(savedEntries, [
+    makeEntry({
+      milliseconds: 3_721_234,
+      adjustmentReason: "Worked beyond tracked sessions",
+      project: "Corrected destination",
+      task: "Analysis",
+      notes: "Reviewed the interval\nConfirmed the destination",
+      reviewed: false,
+    }),
+    batch.entries[0],
+  ])
   assert.equal(batch.entries[0].reviewed, true)
+  assert.equal(batch.approved, false)
 })
 
 test("when an adjustment reason changes, a reviewed correction must be reviewed again", async () => {
@@ -77,10 +103,13 @@ test("when an adjustment reason changes, a reviewed correction must be reviewed 
   batch.approved = true
   const { ui } = createUI([
     "1. Demo — reviewed — human correction — 1:02:01.234",
-    "Edit adjustment reason",
+    "Edit entry",
+    "Back",
+    "Submit to Harvest",
+    "1. Demo — unreviewed — human correction — 1:02:01.234",
     "Mark reviewed",
     "Submit to Harvest",
-  ], ["Corrected explanation"])
+  ], [submittedEntry({ duration: "1:02:01.234", adjustmentReason: "Corrected explanation" })])
   const savedReviewStates = []
 
   // Act
@@ -95,53 +124,48 @@ test("when an adjustment reason changes, a reviewed correction must be reviewed 
   assert.equal(batch.approved, false)
 })
 
-test("when a reviewed note changes, review is cleared and must be repeated before submission", async () => {
+test("when an edited entry is cancelled, review state and pending approval stay unchanged", async () => {
   // Arrange
-  const batch = makeBatch([makeEntry({ reviewed: true })])
-  const { ui } = createUI([
-    projectRow(1),
-    "Edit note",
-    "Mark reviewed",
-    "Submit to Harvest",
-  ], ["Updated factual progress"])
-  const savedStates = []
+  const entry = makeEntry({ reviewed: true })
+  const batch = makeBatch([{ ...entry }])
+  batch.approved = true
+  const { ui } = createUI([projectRow(1), "Edit entry", "Back", "Save and close"], [undefined])
 
   // Act
-  const outcome = await reviewDailyWorklog(batch, ui, draft => savedStates.push({ ...draft.entries[0] }))
+  const outcome = await reviewDailyWorklog(batch, ui, () => assert.fail("Cancellation must not persist an edit"))
 
   // Assert
-  assert.equal(outcome.action, "submit")
-  assert.equal(batch.entries[0].notes, "Updated factual progress")
-  assert.equal(batch.entries[0].reviewed, true)
-  assert.equal(savedStates.length, 2)
-  assert.equal(savedStates[0].reviewed, false)
-  assert.equal(savedStates[1].reviewed, true)
+  assert.equal(outcome.action, "save")
+  assert.deepEqual(batch.entries[0], entry)
+  assert.equal(batch.approved, true)
 })
 
-test("when invalid duration and missing note block submission, correcting them allows review", async () => {
-  // Arrange
-  const batch = makeBatch([makeEntry({ notes: "", reviewed: true })])
-  const { ui } = createUI([
-    "Submit to Harvest",
-    projectRow(1),
-    "Mark reviewed",
-    "Edit duration",
-    "Edit note",
-    "Mark reviewed",
-    "Submit to Harvest",
-  ], ["0:00:00.000", "A factual note"])
-  let saveCount = 0
+for (const [invalidField, invalidChanges] of [
+  ["nonpositive duration", { duration: "0:00" }],
+  ["invalid duration syntax", { duration: "1:60" }],
+  ["missing adjustment reason", { duration: "1:02" }],
+  ["blank destination project", { project: " " }],
+  ["blank destination task", { task: " " }],
+  ["blank factual note", { notes: "\n" }],
+]) {
+  test(`when a form has ${invalidField}, cancelling the retry leaves the entire draft unchanged`, async () => {
+    // Arrange
+    const entry = makeEntry({ reviewed: true })
+    const batch = makeBatch([{ ...entry }])
+    batch.approved = true
+    const { ui } = createUI([projectRow(1), "Edit entry", "Back", "Save and close"], [
+      submittedEntry({ project: "Changed project", task: "Changed task", notes: "Changed note", ...invalidChanges }),
+      undefined,
+    ])
 
-  // Act
-  const outcome = await reviewDailyWorklog(batch, ui, () => { saveCount += 1 })
+    // Act
+    await reviewDailyWorklog(batch, ui, () => assert.fail("An invalid form must not persist any fields"))
 
-  // Assert
-  assert.equal(outcome.action, "submit")
-  assert.equal(batch.entries[0].milliseconds, 3_661_234)
-  assert.equal(batch.entries[0].notes, "A factual note")
-  assert.equal(batch.entries[0].reviewed, true)
-  assert.equal(saveCount, 2)
-})
+    // Assert
+    assert.deepEqual(batch.entries[0], entry)
+    assert.equal(batch.approved, true)
+  })
+}
 
 test("when a ready entry is submitted, the explicit action returns the reviewed batch", async () => {
   // Arrange
@@ -176,7 +200,7 @@ test("when an entry is excluded, it is removed from the retained batch", async (
 test("when review closes after an edit, it saves the draft without approval", async () => {
   // Arrange
   const batch = makeBatch([makeEntry({ reviewed: true })])
-  const { ui } = createUI([projectRow(1), "Edit note", undefined, undefined], ["Saved factual note"])
+  const { ui } = createUI([projectRow(1), "Edit entry", undefined, undefined], [submittedEntry({ notes: "Saved factual note" })])
   let saveCount = 0
 
   // Act
@@ -196,11 +220,11 @@ test("when duration is edited, exact millisecond values are accepted through can
   const batch = makeBatch([makeEntry({ milliseconds: 1 })])
   const { ui } = createUI([
     "1. Demo — unreviewed — 0:00:00.001",
-    "Edit duration",
-    "Edit duration",
+    "Edit entry",
+    "Edit entry",
     "Mark reviewed",
     "Submit to Harvest",
-  ], ["0:00:00.001", "1:01:01.234"])
+  ], [submittedEntry({ duration: "0:00:00.001" }), submittedEntry()])
   const savedDurations = []
 
   // Act
@@ -223,20 +247,6 @@ test("when the batch is empty, submission is unavailable", async () => {
   // Assert
   assert.equal(outcome.batch, batch)
   assert.equal(observed.selectors[0].options.some(option => option.label === "Submit to Harvest"), false)
-})
-
-test("when a destination is edited, surrounding line endings are trimmed", async () => {
-  // Arrange
-  const batch = makeBatch()
-  const { ui } = createUI([
-    projectRow(), "Edit destination project", "Mark reviewed", "Submit to Harvest",
-  ], ["  Corrected destination\n"])
-
-  // Act
-  await reviewDailyWorklog(batch, ui, () => {})
-
-  // Assert
-  assert.equal(batch.entries[0].project, "Corrected destination")
 })
 
 test("when correction provenance is malformed, a ready entry cannot submit", async () => {

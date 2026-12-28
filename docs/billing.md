@@ -29,10 +29,10 @@ The legacy `/worklog timesheet DATE` remains a compact human-active-only preview
 /worklog review yesterday
 ```
 
-`review` defaults to today and opens native OMP dialogs, not a JSON document. It also accepts an explicit date, optional `--project PROJECT`, and `--until HH:MM`.
+`review` defaults to today and requires OMP 18.18.3 or later on a host with native form dialogs, such as the terminal UI. It also accepts an explicit date, optional `--project PROJECT`, and `--until HH:MM`. If forms are unavailable, use [private file-based review](#prepare-and-review-a-daily-batch).
 
 1. Select a project to inspect its human/AI observations, candidate duration, destination, factual note, and review status.
-2. Use **Edit duration**, **Edit adjustment reason**, **Edit destination project**, **Edit task**, or **Edit note** as needed. Duration accepts `H:MM[:SS[.sss]]` and must be a positive safe-integer number of milliseconds. An increase above the automatic candidate requires a nonblank adjustment reason; it is shown as a human correction, not additional measured evidence. Use the editor's displayed submit shortcut to save a field; plain Enter may insert a newline.
+2. Use **Edit entry** to edit the current duration, adjustment reason, destination project, task, and factual note together. Enter a positive duration in `H:MM[:SS[.sss]]` format. An increase above the automatic candidate requires a nonblank adjustment reason; it is shown as a human correction, not additional measured evidence. Submit the form to save a complete, valid draft entry only. Correct rejected values in the form or cancel to leave the saved entry unchanged.
 3. Choose **Mark reviewed** after checking progress/blockers, the retained duration, any correction reason, destination, and factual note. An incomplete increase cannot be reviewed. Any edit clears review and prior approval. Choose **Exclude entry** for work that should not be submitted.
 4. Choose **Submit to Harvest** after every retained entry is reviewed. A final confirmation shows the automatic candidate, reviewed duration, correction reason, destination, and factual note. Confirming approves that exact snapshot; declining saves without approval or provider access.
 

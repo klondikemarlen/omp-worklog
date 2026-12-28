@@ -78,7 +78,7 @@ test("when a corrected daily draft is declined, it stays unapproved and survives
   }
   const ui = {
     select: async () => "Submit to Harvest",
-    editor: async () => assert.fail("The corrected draft is already reviewed"),
+    formDialog: async () => assert.fail("The corrected draft is already reviewed"),
     confirm: async () => false,
   }
 
@@ -116,7 +116,7 @@ test("when evidence is explicitly refreshed, the prior correction is archived an
   const actions = ["Refresh evidence", "Save and close"]
   const context = { hasUI: true, ui: {
     select: async () => actions.shift(),
-    editor: async () => assert.fail("Refreshing evidence requires no editor"),
+    formDialog: async () => assert.fail("Refreshing evidence requires no editor"),
     confirm: async () => true,
   } }
 
